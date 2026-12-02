@@ -1,0 +1,23 @@
+name: Download FFmpeg Files
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download FFmpeg assets
+        run: |
+          curl -L -o ffmpeg.js https://jsdelivr.net
+          curl -L -o index.js https://jsdelivr.net
+          curl -L -o ffmpeg-core.js https://jsdelivr.net
+          curl -L -o ffmpeg-core.wasm https://jsdelivr.net
+      - name: Commit files
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git add ffmpeg.js index.js ffmpeg-core.js ffmpeg-core.wasm
+          git commit -m "Add FFmpeg files"
+          git push
