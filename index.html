@@ -3,26 +3,28 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>다중 파일 변환기</title>
+  <title>크롬북 전용 다중 파일 변환기</title>
   <style>
     * { box-sizing: border-box; font-family: sans-serif; }
     body { background: #f4f6f9; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 20px; }
     .card { background: #fff; width: 100%; max-width: 560px; padding: 28px; border-radius: 16px; box-shadow: 0 8px 20px rgba(0,0,0,0.08); }
     h1 { font-size: 1.35rem; text-align: center; margin: 0 0 8px; }
     p.desc { font-size: 0.88rem; color: #64748b; text-align: center; margin: 0 0 20px; }
-    .file-box { background: #eff6ff; border: 2px dashed #3b82f6; padding: 24px 16px; border-radius: 12px; text-align: center; margin-bottom: 16px; }
-    input[type="file"] { display: inline-block; max-width: 100%; font-size: 0.95rem; cursor: pointer; }
+    .file-box { background: #eff6ff; border: 2px dashed #3b82f6; padding: 20px 16px; border-radius: 12px; text-align: center; margin-bottom: 16px; }
+    .pick-btn { background: #1d4ed8; color: #fff; border: none; padding: 14px 20px; border-radius: 10px; font-size: 1rem; font-weight: bold; cursor: pointer; width: 100%; margin-bottom: 10px; }
+    .pick-btn:hover { background: #1e40af; }
+    .sub-input { font-size: 0.85rem; color: #475569; margin-top: 8px; }
     .file-list { max-height: 200px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 16px; display: none; }
     .file-item { display: flex; justify-content: space-between; padding: 9px 12px; border-bottom: 1px solid #f1f5f9; font-size: 0.85rem; }
     .row { display: flex; gap: 10px; margin-bottom: 12px; }
     .row > div { flex: 1; }
     label { display: block; font-size: 0.8rem; color: #475569; margin-bottom: 4px; }
-    select, button { width: 100%; padding: 12px; border-radius: 8px; font-size: 0.95rem; }
+    select, button.action-btn { width: 100%; padding: 12px; border-radius: 8px; font-size: 0.95rem; }
     select { border: 1px solid #cbd5e1; background: #fff; }
-    button { border: none; background: #2563eb; color: #fff; font-weight: bold; cursor: pointer; }
-    button:disabled { background: #94a3b8; cursor: not-allowed; }
+    button.action-btn { border: none; background: #2563eb; color: #fff; font-weight: bold; cursor: pointer; }
+    button.action-btn:disabled { background: #94a3b8; cursor: not-allowed; }
     .status { text-align: center; font-size: 0.88rem; color: #1e293b; margin-top: 12px; font-weight: 600; line-height: 1.5; background: #f1f5f9; padding: 10px; border-radius: 8px; }
-    .dl-btn { background: #10b981; margin-top: 12px; display: none; }
+    .dl-btn { background: #10b981 !important; margin-top: 12px; display: none; }
   </style>
 </head>
 <body>
@@ -31,9 +33,11 @@
     <p class="desc">지원 형식: PNG, JPG, JPEG, WEBP, MP4, AMV</p>
 
     <div class="file-box">
-      <p style="margin:0 0 12px; font-size:0.9rem; color:#1e40af;"><b>[파일 선택]</b>을 눌러 파일을 고르세요</p>
-      <!-- 브라우저 호환성을 위해 onchange 직접 연결 -->
-      <input type="file" id="fileInput" multiple onchange="handleFileSelect(this.files)" />
+      <!-- 크롬북 전용 직접 파일 선택 버튼 -->
+      <button type="button" class="pick-btn" onclick="openChromebookFiles()">📂 파일 선택하기 (클릭)</button>
+      <div class="sub-input">
+        또는 기본 선택: <input type="file" id="fileInput" multiple onchange="handleFileSelect(this.files)" />
+      </div>
     </div>
 
     <div class="file-list" id="fileList"></div>
@@ -57,14 +61,13 @@
           </select>
         </div>
       </div>
-      <button id="convertBtn" type="button" onclick="startConversion()">전체 변환 시작</button>
+      <button id="convertBtn" type="button" class="action-btn" onclick="startConversion()">전체 변환 시작</button>
     </div>
 
-    <div class="status" id="status">준비 완료: 파일을 선택해 주세요.</div>
-    <button id="dlBtn" type="button" class="dl-btn" onclick="downloadAll()">변환된 파일 다운로드</button>
+    <div class="status" id="status">준비 완료: 파란색 [파일 선택하기] 버튼을 눌러주세요.</div>
+    <button id="dlBtn" type="button" class="action-btn dl-btn" onclick="downloadAll()">변환된 파일 다운로드</button>
   </div>
 
-  <!-- 메인 로직을 먼저 선언하여 외부 스크립트 오류가 나도 이미지 변환은 무조건 작동하게 분리 -->
   <script>
     var items = [];
     var results = [];
@@ -73,9 +76,38 @@
     var IMG_EXT = ['png', 'jpg', 'jpeg', 'webp'];
     var VID_EXT = ['mp4', 'amv'];
 
-    window.onerror = function(msg, url, line) {
-      document.getElementById('status').textContent = '스크립트 알림: ' + msg + ' (' + line + '줄)';
-    };
+    // 1. 크롬/크롬북 최신 File System Access API 방식 (onchange 버그 완전 우회)
+    async function openChromebookFiles() {
+      var statusEl = document.getElementById('status');
+      if (window.showOpenFilePicker) {
+        try {
+          var handles = await window.showOpenFilePicker({ multiple: true });
+          var fileObjs = [];
+          for (var i = 0; i < handles.length; i++) {
+            fileObjs.push(await handles[i].getFile());
+          }
+          handleFileSelect(fileObjs);
+          return;
+        } catch (err) {
+          if (err.name === 'AbortError') {
+            statusEl.textContent = '파일 선택이 취소되었습니다.';
+            return;
+          }
+          // 권한 제한 시 기본 input으로 자동 전환
+        }
+      }
+      document.getElementById('fileInput').click();
+    }
+
+    // 2. 혹시 기본 input에 파일이 들어왔는데 onchange가 안 울릴 경우를 대비한 자동 감지기
+    var lastFileCount = 0;
+    setInterval(function() {
+      var inp = document.getElementById('fileInput');
+      if (inp && inp.files && inp.files.length > 0 && inp.files.length !== lastFileCount) {
+        lastFileCount = inp.files.length;
+        handleFileSelect(inp.files);
+      }
+    }, 500);
 
     function handleFileSelect(fileList) {
       var statusEl = document.getElementById('status');
@@ -208,38 +240,3 @@
     async function convertVideo(file, ext, onProgress) {
       var statusEl = document.getElementById('status');
       if (typeof FFmpegWASM === 'undefined' || typeof FFmpegUtil === 'undefined') {
-        throw new Error('동영상 엔진 파일(ffmpeg.js)이 아직 로드되지 않았습니다.');
-      }
-
-      var FFmpeg = window.FFmpegWASM.FFmpeg;
-      var fetchFile = window.FFmpegUtil.fetchFile;
-      var toBlobURL = window.FFmpegUtil.toBlobURL;
-
-      if (!ffmpeg) {
-        statusEl.textContent = '동영상 엔진(31MB) 불러오는 중...';
-        ffmpeg = new FFmpeg();
-        var baseDir = new URL('.', window.location.href).href;
-        await ffmpeg.load({
-          coreURL: await toBlobURL(baseDir + 'ffmpeg-core.js', 'text/javascript'),
-          wasmURL: await toBlobURL(baseDir + 'ffmpeg-core.wasm', 'application/wasm')
-        });
-      }
-
-      ffmpeg.on('progress', function(p) {
-        var pct = Math.min(100, Math.max(0, Math.round(p.progress * 100)));
-        if (onProgress) onProgress(pct);
-      });
-
-      statusEl.textContent = '동영상 인코딩 진행 중...';
-      var inExt = file.name.split('.').pop().toLowerCase() || 'mp4';
-      await ffmpeg.writeFile('in.' + inExt, await fetchFile(file));
-
-      var exitCode = 0;
-      if (ext === 'amv') {
-        exitCode = await ffmpeg.exec([
-          '-y', '-i', 'in.' + inExt,
-          '-c:v', 'amv', '-c:a', 'adpcm_ima_amv',
-          '-r', '16', '-s', '160x120', '-ac', '1', '-ar', '22050', '-block_size', '1378',
-          'out.amv'
-        ]);
-        if (exitCode !== 0) {
