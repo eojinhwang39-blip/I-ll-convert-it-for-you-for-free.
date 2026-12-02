@@ -21,7 +21,7 @@
     select { border: 1px solid #cbd5e1; background: #fff; }
     button { border: none; background: #2563eb; color: #fff; font-weight: bold; cursor: pointer; }
     button:disabled { background: #94a3b8; cursor: not-allowed; }
-    .status { text-align: center; font-size: 0.9rem; color: #334155; margin-top: 12px; font-weight: 500; line-height: 1.5; }
+    .status { text-align: center; font-size: 0.88rem; color: #334155; margin-top: 12px; font-weight: 500; line-height: 1.5; word-break: break-all; }
     .dl-btn { background: #10b981; margin-top: 12px; display: none; }
   </style>
 </head>
@@ -63,12 +63,10 @@
     <button id="dlBtn" type="button" class="dl-btn">변환된 파일 전체 다운로드</button>
   </div>
 
-  <!-- 외부 인터넷 링크 0개: 오직 내 깃허브 파일만 사용 -->
   <script src="./ffmpeg.js"></script>
   <script src="./index.js"></script>
 
   <script>
-    // 혹시 남아있는 옛날 서비스워커가 있다면 자동 제거
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then(regs => {
         for (let reg of regs) reg.unregister();
@@ -167,7 +165,7 @@
         } catch (err) {
           console.error(err);
           st.textContent = '오류';
-          statusEl.textContent = '오류: ' + err.message;
+          statusEl.textContent = '실패 원인: ' + (err && err.message ? err.message : String(err));
         }
       }
 
@@ -181,7 +179,6 @@
       }
     });
 
-    // 외부 ZIP 라이브러리 없이 순차 자동 다운로드
     dlBtn.addEventListener('click', () => {
       results.forEach((r, index) => {
         setTimeout(() => {
@@ -218,18 +215,27 @@
 
     async function convertVideo(file, ext, onProgress) {
       if (typeof FFmpegWASM === 'undefined' || typeof FFmpegUtil === 'undefined') {
-        throw new Error('엔진 파일을 불러오는 중입니다. 잠시 후 다시 눌러주세요.');
+        throw new Error('ffmpeg.js 또는 index.js 파일 로드 실패');
       }
 
       const { FFmpeg } = window.FFmpegWASM;
-      const { fetchFile } = window.FFmpegUtil;
+      const { fetchFile, toBlobURL } = window.FFmpegUtil;
 
       if (!ffmpeg) {
-        statusEl.textContent = '동영상 엔진 준비 중 (최초 1회)...';
+        statusEl.textContent = '1단계: 동영상 엔진(31MB) 메모리 로딩 중... (약 10초 소요)';
         ffmpeg = new FFmpeg();
+
+        // FFmpeg 내부 로그를 화면에 실시간 표시
+        ffmpeg.on('log', ({ message }) => {
+          if (message.includes('frame=') || message.includes('Error') || message.includes('Invalid')) {
+            statusEl.textContent = '처리 상태: ' + message.slice(0, 60);
+          }
+        });
+
+        const baseDir = new URL('.', window.location.href).href;
         await ffmpeg.load({
-          coreURL: './ffmpeg-core.js',
-          wasmURL: './ffmpeg-core.wasm'
+          coreURL: await toBlobURL(`${baseDir}ffmpeg-core.js`, 'text/javascript'),
+          wasmURL: await toBlobURL(`${baseDir}ffmpeg-core.wasm`, 'application/wasm')
         });
       }
 
@@ -238,16 +244,3 @@
         if (onProgress) onProgress(pct);
       });
 
-      statusEl.textContent = '동영상 변환 작업 진행 중...';
-      const inExt = file.name.split('.').pop().toLowerCase();
-      await ffmpeg.writeFile(`in.${inExt}`, await fetchFile(file));
-
-      if (ext === 'amv') {
-        await ffmpeg.exec([
-          '-i', `in.${inExt}`,
-          '-c:v', 'amv',
-          '-c:a', 'adpcm_ima_amv',
-          '-r', '16',
-          '-s', '160x120',
-          '-ac', '1',
-          '-ar', '22050',
