@@ -11,7 +11,7 @@
     .card { background: #fff; width: 100%; max-width: 600px; padding: 30px; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.08); }
     h1 { font-size: 1.4rem; margin: 0 0 8px; text-align: center; }
     p.desc { font-size: 0.9rem; color: #666; text-align: center; margin: 0 0 20px; }
-    .drop-zone { border: 2px dashed #cbd5e1; border-radius: 12px; padding: 30px 20px; text-align: center; cursor: pointer; transition: 0.2s; background: #f8fafc; }
+    .drop-zone { display: block; border: 2px dashed #cbd5e1; border-radius: 12px; padding: 30px 20px; text-align: center; cursor: pointer; transition: 0.2s; background: #f8fafc; color: #334155; font-weight: 500; }
     .drop-zone:hover { border-color: #3b82f6; background: #eff6ff; }
     .file-list { margin-top: 16px; max-height: 220px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px; display: none; }
     .file-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid #f1f5f9; font-size: 0.85rem; }
@@ -23,7 +23,7 @@
     .controls { margin-top: 18px; display: none; flex-direction: column; gap: 12px; }
     .row { display: flex; gap: 10px; }
     .row > div { flex: 1; }
-    label { display: block; font-size: 0.8rem; color: #475569; margin-bottom: 4px; }
+    label.field-label { display: block; font-size: 0.8rem; color: #475569; margin-bottom: 4px; }
     select, button { width: 100%; padding: 11px; border-radius: 8px; font-size: 0.95rem; }
     select { border: 1px solid #cbd5e1; background: #fff; }
     button { border: none; background: #2563eb; color: #fff; font-weight: 600; cursor: pointer; transition: 0.2s; }
@@ -39,17 +39,18 @@
     <h1>다중 파일 일괄 변환기 (최대 20개)</h1>
     <p class="desc">서버 전송 없이 브라우저에서 여러 파일을 한 번에 변환합니다.<br>지원: PNG, JPG, JPEG, WEBP, MP4, AMV</p>
 
-    <div class="drop-zone" id="dropZone">
-      클릭하여 파일 여러 개 선택 또는 끌어다 놓기 (최대 20개)
-      <input type="file" id="fileInput" accept=".png,.jpg,.jpeg,.webp,.mp4,.amv,image/*,video/*" multiple hidden />
-    </div>
+    <!-- 어떤 기기에서도 클릭이 보장되도록 label 태그로 직접 연결 -->
+    <label for="fileInput" class="drop-zone" id="dropZone">
+      📁 여기를 눌러 파일 선택 또는 끌어다 놓기 (최대 20개)
+    </label>
+    <input type="file" id="fileInput" multiple style="display:none;" />
 
     <div class="file-list" id="fileList"></div>
 
     <div class="controls" id="controls">
       <div class="row">
         <div id="imgFormatBox" style="display:none;">
-          <label for="imgFormat">이미지 변환 형식</label>
+          <label class="field-label" for="imgFormat">이미지 변환 형식</label>
           <select id="imgFormat">
             <option value="png">PNG</option>
             <option value="jpg">JPG</option>
@@ -58,18 +59,18 @@
           </select>
         </div>
         <div id="vidFormatBox" style="display:none;">
-          <label for="vidFormat">동영상 변환 형식</label>
+          <label class="field-label" for="vidFormat">동영상 변환 형식</label>
           <select id="vidFormat">
             <option value="mp4">MP4</option>
             <option value="amv">AMV</option>
           </select>
         </div>
       </div>
-      <button id="convertBtn">전체 파일 변환 시작</button>
+      <button id="convertBtn" type="button">전체 파일 변환 시작</button>
     </div>
 
     <div class="global-status" id="globalStatus"></div>
-    <button id="zipDownloadBtn" class="download-btn">📦 변환된 파일 ZIP으로 한 번에 다운로드</button>
+    <button id="zipDownloadBtn" type="button" class="download-btn">📦 변환된 파일 ZIP으로 한 번에 다운로드</button>
   </div>
 
   <!-- JSZip & FFmpeg 라이브러리 -->
@@ -98,16 +99,20 @@
     const VIDEO_FORMATS = ['mp4', 'amv'];
     const MAX_FILES = 20;
 
-    dropZone.addEventListener('click', () => fileInput.click());
     dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.style.borderColor = '#3b82f6'; });
     dropZone.addEventListener('dragleave', () => { dropZone.style.borderColor = '#cbd5e1'; });
     dropZone.addEventListener('drop', (e) => {
       e.preventDefault();
       dropZone.style.borderColor = '#cbd5e1';
-      if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+      if (e.dataTransfer.files && e.dataTransfer.files.length) {
+        handleFiles(e.dataTransfer.files);
+      }
     });
+
     fileInput.addEventListener('change', (e) => {
-      if (e.target.files.length) handleFiles(e.target.files);
+      if (e.target.files && e.target.files.length) {
+        handleFiles(e.target.files);
+      }
     });
 
     function getFileType(file) {
@@ -212,11 +217,3 @@
 
     zipDownloadBtn.addEventListener('click', async () => {
       if (convertedResults.length === 1) {
-        triggerDownload(convertedResults[0].blob, convertedResults[0].name);
-        return;
-      }
-
-      zipDownloadBtn.disabled = true;
-      zipDownloadBtn.textContent = 'ZIP 파일 압축 중...';
-
-      const zip = new JSZip();
