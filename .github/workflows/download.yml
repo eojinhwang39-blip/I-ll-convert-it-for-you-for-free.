@@ -6,14 +6,15 @@ permissions:
 jobs:
   download:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - name: Download FFmpeg assets
         run: |
-          curl -L -o ffmpeg.js https://jsdelivr.net
-          curl -L -o index.js https://jsdelivr.net
-          curl -L -o ffmpeg-core.js https://jsdelivr.net
-          curl -L -o ffmpeg-core.wasm https://jsdelivr.net
+          curl -fL --max-time 30 -o ffmpeg.js https://jsdelivr.net || curl -fL -o ffmpeg.js https://unpkg.com
+          curl -fL --max-time 30 -o index.js https://jsdelivr.net || curl -fL -o index.js https://unpkg.com
+          curl -fL --max-time 30 -o ffmpeg-core.js https://jsdelivr.net || curl -fL -o ffmpeg-core.js https://unpkg.com
+          curl -fL --max-time 60 -o ffmpeg-core.wasm https://jsdelivr.net || curl -fL -o ffmpeg-core.wasm https://unpkg.com
       - name: Commit files
         run: |
           git config user.name "github-actions"
