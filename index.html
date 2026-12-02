@@ -21,7 +21,7 @@
     select { border: 1px solid #cbd5e1; background: #fff; }
     button { border: none; background: #2563eb; color: #fff; font-weight: bold; cursor: pointer; }
     button:disabled { background: #94a3b8; cursor: not-allowed; }
-    .status { text-align: center; font-size: 0.9rem; color: #334155; margin-top: 12px; font-weight: 500; }
+    .status { text-align: center; font-size: 0.9rem; color: #334155; margin-top: 12px; font-weight: 500; line-height: 1.5; }
     .dl-btn { background: #10b981; margin-top: 12px; display: none; }
   </style>
 </head>
@@ -31,8 +31,7 @@
     <p class="desc">지원 형식: PNG, JPG, JPEG, WEBP, MP4, AMV</p>
 
     <div class="file-box" id="dropBox">
-      <p style="margin:0 0 12px; font-size:0.9rem; color:#1e40af;"><b>[파일 선택]</b>을 누르거나 크롬북 파일 앱에서 끌어다 놓으세요</p>
-      <!-- 크롬북 파일 탐색기가 정상 인식하는 표준 accept 속성 -->
+      <p style="margin:0 0 12px; font-size:0.9rem; color:#1e40af;"><b>[파일 선택]</b>을 누르거나 파일을 끌어다 놓으세요</p>
       <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp,video/mp4,*/*" multiple />
     </div>
 
@@ -64,10 +63,10 @@
     <button id="dlBtn" type="button" class="dl-btn">변환된 파일 다운로드</button>
   </div>
 
-  <!-- 싱글 스레드 기반 FFmpeg (크롬북 보안 정책 충돌 없음) -->
-  <script src="https://unpkg.com"></script>
-  <script src="https://unpkg.com"></script>
-  <script src="https://unpkg.com"></script>
+  <!-- jsDelivr CDN으로 변경 (크롬북/학교망 차단 방지) -->
+  <script src="https://jsdelivr.net"></script>
+  <script src="https://jsdelivr.net"></script>
+  <script src="https://jsdelivr.net"></script>
 
   <script>
     const dropBox = document.getElementById('dropBox');
@@ -89,7 +88,6 @@
     const IMG_EXT = ['png', 'jpg', 'jpeg', 'webp'];
     const VID_EXT = ['mp4', 'amv'];
 
-    // 크롬북 파일 앱에서 드래그 앤 드롭 지원
     dropBox.addEventListener('dragover', (e) => { e.preventDefault(); dropBox.style.background = '#dbeafe'; });
     dropBox.addEventListener('dragleave', () => { dropBox.style.background = '#eff6ff'; });
     dropBox.addEventListener('drop', (e) => {
@@ -154,7 +152,9 @@
             results.push({ name: `${base}.${ext}`, blob });
           } else {
             const ext = vidFormat.value;
-            const blob = await convertVideo(item.file, ext);
+            const blob = await convertVideo(item.file, ext, (pct) => {
+              st.textContent = `변환 중 (${pct}%)`;
+            });
             results.push({ name: `${base}.${ext}`, blob });
           }
           st.textContent = '완료 ✓';
@@ -212,27 +212,30 @@
       });
     }
 
-    async function convertVideo(file, ext) {
-      const { FFmpeg } = FFmpegWASM;
-      const { fetchFile } = FFmpegUtil;
-      if (!ffmpeg) {
-        statusEl.textContent = '동영상 엔진 로딩 중 (최초 1회)...';
-        ffmpeg = new FFmpeg();
-        await ffmpeg.load({
-          coreURL: 'https://unpkg.com',
-          wasmURL: 'https://unpkg.com'
-        });
-      }
-      const inExt = file.name.split('.').pop().toLowerCase();
-      await ffmpeg.writeFile(`in.${inExt}`, await fetchFile(file));
-      if (ext === 'amv') {
-        await ffmpeg.exec(['-i', `in.${inExt}`, '-c:v', 'amv', '-c:a', 'adpcm_ima_amv', '-r', '16', '-s', '160x120', '-ac', '1', '-ar', '22050', '-block_size', '1378', `out.amv`]);
-      } else {
-        await ffmpeg.exec(['-i', `in.${inExt}`, '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', `out.mp4`]);
-      }
-      const data = await ffmpeg.readFile(`out.${ext}`);
-      return new Blob([data.buffer], { type: ext === 'mp4' ? 'video/mp4' : 'application/octet-stream' });
+    // 동적으로 스크립트를 확실하게 불러오는 보조 함수
+    function loadScript(src) {
+      return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = src;
+        s.onload = resolve;
+        s.onerror = () => reject(new Error('라이브러리 다운로드 실패: ' + src));
+        document.head.appendChild(s);
+      });
     }
-  </script>
-</body>
-</html>
+
+    async function convertVideo(file, ext, onProgress) {
+      if (typeof FFmpegWASM === 'undefined') {
+        statusEl.textContent = '동영상 라이브러리 재로딩 중...';
+        await loadScript('https://jsdelivr.net');
+      }
+      if (typeof FFmpegUtil === 'undefined') {
+        await loadScript('https://jsdelivr.net');
+      }
+
+      const { FFmpeg } = window.FFmpegWASM;
+      const { fetchFile, toBlobURL } = window.FFmpegUtil;
+
+      if (!ffmpeg) {
+        statusEl.textContent = '동영상 변환 엔진 다운로드 중 (최초 1회, 약 30MB)...';
+        ffmpeg = new FFmpeg();
+        const baseURL = 'https://jsdelivr.net';
