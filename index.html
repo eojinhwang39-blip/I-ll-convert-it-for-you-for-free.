@@ -3,15 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>드래그 앤 드롭 파일 변환기</title>
+  <title>크롬북 파일 변환기 v5.0</title>
   <style>
     * { box-sizing: border-box; font-family: sans-serif; }
-    body { background: #f4f6f9; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 20px; transition: 0.2s; }
-    body.drag-active { background: #dbeafe; }
+    html, body { height: 100%; margin: 0; padding: 0; background: #f4f6f9; }
+    body { display: flex; justify-content: center; align-items: center; padding: 20px; transition: 0.15s; }
+    body.dragging { background: #bfdbfe !important; }
     .card { background: #fff; width: 100%; max-width: 560px; padding: 28px; border-radius: 16px; box-shadow: 0 8px 20px rgba(0,0,0,0.08); }
+    .badge { display: inline-block; background: #10b981; color: #fff; font-size: 0.75rem; font-weight: bold; padding: 4px 10px; border-radius: 99px; margin-bottom: 8px; }
     h1 { font-size: 1.35rem; text-align: center; margin: 0 0 8px; }
     p.desc { font-size: 0.88rem; color: #64748b; text-align: center; margin: 0 0 20px; }
-    .file-box { background: #eff6ff; border: 3px dashed #3b82f6; padding: 30px 16px; border-radius: 12px; text-align: center; margin-bottom: 16px; }
+    .file-box { background: #eff6ff; border: 3px dashed #3b82f6; padding: 36px 16px; border-radius: 12px; text-align: center; margin-bottom: 16px; }
     .file-list { max-height: 200px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 16px; display: none; }
     .file-item { display: flex; justify-content: space-between; padding: 9px 12px; border-bottom: 1px solid #f1f5f9; font-size: 0.85rem; }
     .row { display: flex; gap: 10px; margin-bottom: 12px; }
@@ -25,17 +27,17 @@
     .dl-btn { background: #10b981 !important; margin-top: 12px; display: none; }
   </style>
 </head>
-<body>
+<body ondragover="event.preventDefault(); document.body.classList.add('dragging');" ondragleave="document.body.classList.remove('dragging');" ondrop="handleDrop(event)">
   <div class="card">
+    <div style="text-align:center;"><span class="badge">버전 5.0 - 드롭 잠금 완료</span></div>
     <h1>다중 파일 변환기 (최대 20개)</h1>
     <p class="desc">지원 형식: PNG, JPG, JPEG, WEBP, MP4, AMV</p>
 
     <div class="file-box">
-      <p style="margin:0 0 10px; font-size:1rem; font-weight:bold; color:#1e40af;">
-        크롬북 '파일' 앱에서 파일들을 잡아<br>이 화면 아무 곳에나 끌어다 놓으세요!
+      <p style="margin:0 0 8px; font-size:1.05rem; font-weight:bold; color:#1e40af;">
+        크롬북 '파일' 앱에서 이미지를 끌어다<br>이 점선 박스 안에 놓으세요!
       </p>
-      <p style="margin:0 0 12px; font-size:0.82rem; color:#475569;">(또는 아래 기본 선택 버튼 이용)</p>
-      <input type="file" id="fileInput" multiple />
+      <p style="margin:0; font-size:0.82rem; color:#64748b;">(상단에 초록색 '버전 5.0' 표시가 보이면 새 탭으로 열리지 않습니다)</p>
     </div>
 
     <div class="file-list" id="fileList"></div>
@@ -62,11 +64,15 @@
       <button id="convertBtn" type="button" onclick="startConversion()">전체 변환 시작</button>
     </div>
 
-    <div class="status" id="status">준비 완료: 파일을 이 창으로 끌어다 놓아주세요.</div>
+    <div class="status" id="status">준비 완료: 파일을 이 화면으로 끌어다 놓아주세요.</div>
     <button id="dlBtn" type="button" class="dl-btn" onclick="downloadAll()">변환된 파일 다운로드</button>
   </div>
 
   <script>
+    // 문서 전체에서 새 탭 열림 방지
+    document.addEventListener('dragover', function(e) { e.preventDefault(); }, false);
+    document.addEventListener('drop', function(e) { e.preventDefault(); }, false);
+
     var items = [];
     var results = [];
     var ffmpeg = null;
@@ -74,32 +80,16 @@
     var IMG_EXT = ['png', 'jpg', 'jpeg', 'webp'];
     var VID_EXT = ['mp4', 'amv'];
 
-    // 화면 전체(window)에 드래그 앤 드롭 이벤트 연결
-    window.addEventListener('dragover', function(e) {
+    function handleDrop(e) {
       e.preventDefault();
       e.stopPropagation();
-      document.body.classList.add('drag-active');
-    });
-
-    window.addEventListener('dragleave', function(e) {
-      e.preventDefault();
-      document.body.classList.remove('drag-active');
-    });
-
-    window.addEventListener('drop', function(e) {
-      e.preventDefault();
-      e.stopPropagation();
-      document.body.classList.remove('drag-active');
+      document.body.classList.remove('dragging');
       if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
         handleFileSelect(e.dataTransfer.files);
+      } else {
+        document.getElementById('status').textContent = '파일을 읽지 못했습니다. [내 파일 → 다운로드] 폴더의 파일을 끌어다 놓으세요.';
       }
-    });
-
-    document.getElementById('fileInput').addEventListener('change', function(e) {
-      if (e.target.files && e.target.files.length > 0) {
-        handleFileSelect(e.target.files);
-      }
-    });
+    }
 
     function handleFileSelect(fileList) {
       var statusEl = document.getElementById('status');
@@ -138,7 +128,7 @@
       document.getElementById('imgBox').style.display = hasImg ? 'block' : 'none';
       document.getElementById('vidBox').style.display = hasVid ? 'block' : 'none';
       document.getElementById('controls').style.display = (hasImg || hasVid) ? 'block' : 'none';
-      statusEl.textContent = items.length + '개 파일 투입 완료! 변환 형식을 고른 뒤 [전체 변환 시작]을 누르세요.';
+      statusEl.textContent = items.length + '개 파일 등록 성공! 변환 형식을 고르고 [전체 변환 시작]을 누르세요.';
     }
 
     async function startConversion() {
@@ -240,9 +230,3 @@
         var baseDir = new URL('.', window.location.href).href;
         await ffmpeg.load({
           coreURL: await toBlobURL(baseDir + 'ffmpeg-core.js', 'text/javascript'),
-          wasmURL: await toBlobURL(baseDir + 'ffmpeg-core.wasm', 'application/wasm')
-        });
-      }
-
-      ffmpeg.on('progress', function(p) {
-        var pct = Math.min(100, Math.max(0, Math.round(p.progress * 100)));
